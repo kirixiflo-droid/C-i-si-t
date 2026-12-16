@@ -1,0 +1,289 @@
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local player = Players.LocalPlayer
+local invisibleEvent = ReplicatedStorage:WaitForChild("CoiInvisible")
+
+local KEY = "thiratdeptrai"
+
+local flying = false
+local invisible = false
+local speed = 60
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "COI_SI_CA_DO"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
+
+local function corner(obj)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 12)
+    c.Parent = obj
+end
+
+local main = Instance.new("Frame")
+main.Size = UDim2.fromOffset(320, 330)
+main.Position = UDim2.new(0.5, -160, 0.5, -165)
+main.BackgroundColor3 = Color3.fromRGB(15, 15, 25)
+main.Parent = gui
+corner(main)
+
+local stroke = Instance.new("UIStroke")
+stroke.Thickness = 3
+stroke.Parent = main
+
+task.spawn(function()
+    local h = 0
+    while gui.Parent do
+        h = (h + 0.005) % 1
+        stroke.Color = Color3.fromHSV(h, 1, 1)
+        task.wait(0.03)
+    end
+end)
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -45, 0, 45)
+title.BackgroundTransparency = 1
+title.Text = "CÒI SI CÀ ĐÒ"
+title.TextColor3 = Color3.new(1,1,1)
+title.TextSize = 22
+title.Font = Enum.Font.GothamBold
+title.Parent = main
+
+local close = Instance.new("TextButton")
+close.Size = UDim2.fromOffset(35,35)
+close.Position = UDim2.new(1,-40,0,5)
+close.Text = "-"
+close.TextSize = 24
+close.Parent = main
+corner(close)
+
+local reopen = Instance.new("TextButton")
+reopen.Size = UDim2.fromOffset(55,55)
+reopen.Position = UDim2.new(0,20,0.5,0)
+reopen.Text = "CĐ"
+reopen.TextSize = 20
+reopen.Visible = false
+reopen.Parent = gui
+corner(reopen)
+
+close.MouseButton1Click:Connect(function()
+    main.Visible = false
+    reopen.Visible = true
+end)
+
+reopen.MouseButton1Click:Connect(function()
+    main.Visible = true
+    reopen.Visible = false
+end)
+
+-- Kéo giao diện
+local dragging = false
+local dragStart, startPos
+
+title.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = main.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+        local delta = input.Position - dragStart
+        main.Position = UDim2.new(
+            startPos.X.Scale,
+            startPos.X.Offset + delta.X,
+            startPos.Y.Scale,
+            startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+-- Tạo nút
+local function button(text, y)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(0.85,0,0,42)
+    b.Position = UDim2.new(0.075,0,0,y)
+    b.BackgroundColor3 = Color3.fromRGB(45,45,65)
+    b.TextColor3 = Color3.new(1,1,1)
+    b.TextSize = 16
+    b.Font = Enum.Font.GothamBold
+    b.Text = text
+    b.Parent = main
+    corner(b)
+    return b
+end
+
+-- Nhập key
+local keyBox = Instance.new("TextBox")
+keyBox.Size = UDim2.new(0.85,0,0,40)
+keyBox.Position = UDim2.new(0.075,0,0,65)
+keyBox.PlaceholderText = "Nhập key..."
+keyBox.Text = ""
+keyBox.TextSize = 16
+keyBox.Parent = main
+corner(keyBox)
+
+local enter = button("XÁC NHẬN", 115)
+
+local status = Instance.new("TextLabel")
+status.Size = UDim2.new(1,0,0,25)
+status.Position = UDim2.fromOffset(0,160)
+status.BackgroundTransparency = 1
+status.TextColor3 = Color3.new(1,0.3,0.3)
+status.Text = ""
+status.Parent = main
+
+local flightButton = button("BAY: OFF", 65)
+local invisButton = button("TÀNG HÌNH: OFF", 115)
+local speedButton = button("TỐC ĐỘ: 60", 165)
+
+local unlocked = false
+
+flightButton.Visible = false
+invisButton.Visible = false
+speedButton.Visible = false
+title.Visible = false
+
+enter.MouseButton1Click:Connect(function()
+    if keyBox.Text == KEY then
+        unlocked = true
+        keyBox.Visible = false
+        enter.Visible = false
+        status.Visible = false
+        title.Visible = true
+
+        flightButton.Visible = true
+        invisButton.Visible = true
+        speedButton.Visible = true
+    else
+        status.Text = "KEY KHÔNG ĐÚNG!"
+    end
+end)
+
+-- Bay
+local attachment
+local velocity
+local orientation
+local connection
+
+local function stopFlying()
+    flying = false
+
+    if connection then
+        connection:Disconnect()
+        connection = nil
+    end
+
+    if velocity then velocity:Destroy() velocity = nil end
+    if orientation then orientation:Destroy() orientation = nil end
+    if attachment then attachment:Destroy() attachment = nil end
+end
+
+local function startFlying()
+    local character = player.Character
+    if not character then return end
+
+    local humanoid = character:FindFirstChildOfClass("Humanoid")
+    local root = character:FindFirstChild("HumanoidRootPart")
+
+    if not humanoid or not root then return end
+
+    stopFlying()
+    flying = true
+
+    attachment = Instance.new("Attachment")
+    attachment.Parent = root
+
+    velocity = Instance.new("LinearVelocity")
+    velocity.Attachment0 = attachment
+    velocity.MaxForce = math.huge
+    velocity.VectorVelocity = Vector3.zero
+    velocity.Parent = root
+
+    orientation = Instance.new("AlignOrientation")
+    orientation.Attachment0 = attachment
+    orientation.Mode = Enum.OrientationAlignmentMode.OneAttachment
+    orientation.MaxTorque = math.huge
+    orientation.Responsiveness = 15
+    orientation.Parent = root
+
+    humanoid.PlatformStand = true
+
+    connection = RunService.RenderStepped:Connect(function()
+        if not flying or not root.Parent then
+            stopFlying()
+            return
+        end
+
+        local camera = workspace.CurrentCamera
+        local move = humanoid.MoveDirection
+
+        velocity.VectorVelocity = move * speed
+
+        if move.Magnitude > 0.1 then
+            orientation.CFrame = CFrame.lookAt(
+                Vector3.zero,
+                camera.CFrame.LookVector
+            )
+        end
+    end)
+end
+
+flightButton.MouseButton1Click:Connect(function()
+    if flying then
+        stopFlying()
+        local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+        if h then h.PlatformStand = false end
+
+        flightButton.Text = "BAY: OFF"
+    else
+        startFlying()
+        flightButton.Text = "BAY: ON"
+    end
+end)
+
+-- Tàng hình
+invisButton.MouseButton1Click:Connect(function()
+    invisible = not invisible
+    invisibleEvent:FireServer(invisible)
+
+    invisButton.Text = invisible
+        and "TÀNG HÌNH: ON"
+        or "TÀNG HÌNH: OFF"
+end)
+
+-- Chỉnh tốc độ
+speedButton.MouseButton1Click:Connect(function()
+    speed = speed + 20
+
+    if speed > 200 then
+        speed = 20
+    end
+
+    speedButton.Text = "TỐC ĐỘ: " .. speed
+end)
+
+player.CharacterAdded:Connect(function()
+    stopFlying()
+    flying = false
+    invisible = false
+
+    flightButton.Text = "BAY: OFF"
+    invisButton.Text = "TÀNG HÌNH: OFF"
+end)
